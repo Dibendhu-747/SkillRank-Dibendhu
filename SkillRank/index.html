@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LLM Research Paper Analyzer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .container {
+            max-width: 1024px;
+        }
+        .card {
+            background-color: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            padding: 2.5rem;
+        }
+        .button-primary {
+            background-color: #1e40af;
+            color: white;
+            border-radius: 8px;
+            transition: all 0.2s ease-in-out;
+        }
+        .button-primary:hover {
+            background-color: #1c3384;
+            transform: translateY(-2px);
+        }
+        .animate-pulse {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .5; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
+        <header class="text-center mb-10">
+            <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-gray-800 tracking-tight">LLM Research Paper Analyzer</h1>
+            <p class="mt-2 text-lg text-gray-600">Analyze academic papers, find key insights, and identify research gaps.</p>
+        </header>
+
+        <!-- User Info and Project Details -->
+        <div class="mb-8 p-6 card">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">Project Information</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-gray-700">
+                <div>
+                    <span class="font-medium">App ID:</span>
+                    <span id="app-id">Loading...</span>
+                </div>
+                <div>
+                    <span class="font-medium">User ID:</span>
+                    <span id="user-id">Loading...</span>
+                </div>
+            </div>
+            <p class="text-sm text-gray-500 mt-4">This is your unique identifier for data storage. Share it with collaborators!</p>
+        </div>
+
+        <!-- File Upload Section -->
+        <div class="mb-8 p-6 card">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">Analyze a New Paper</h2>
+            <div class="flex flex-col sm:flex-row gap-4 items-center">
+                <input type="file" id="pdf-file" accept=".pdf" class="flex-1 text-gray-700 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-violet-50 file:text-violet-700 hover:file:bg-violet-100">
+                <button id="analyze-button" class="button-primary w-full sm:w-auto px-6 py-3 font-semibold disabled:opacity-50 disabled:cursor-not-allowed">
+                    Analyze Paper
+                </button>
+            </div>
+            <div id="status-message" class="mt-4 text-center font-medium hidden">
+                <p id="message-text" class="text-gray-600"></p>
+                <div class="mt-2 w-full bg-gray-200 rounded-full h-2.5">
+                    <div id="progress-bar" class="bg-blue-600 h-2.5 rounded-full" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Search and History Section -->
+        <div class="mb-8 p-6 card">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4">Previously Analyzed Papers</h2>
+            <div class="flex flex-col sm:flex-row gap-4 mb-4">
+                <input type="text" id="search-input" placeholder="Search by title or keyword..." class="flex-1 px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <button id="search-button" class="button-primary w-full sm:w-auto px-6 py-2.5 font-semibold">Search</button>
+            </div>
+            <div id="paper-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Papers will be dynamically loaded here -->
+            </div>
+            <p id="no-papers-found" class="text-gray-500 text-center mt-4 hidden">No papers found.</p>
+        </div>
+
+        <!-- Results Display Section -->
+        <div id="results-container" class="space-y-8 hidden">
+            <div id="metadata-card" class="p-6 card">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4">Paper Metadata</h2>
+                <div class="space-y-2">
+                    <p><span class="font-medium text-gray-700">Title:</span> <span id="paper-title" class="text-gray-600"></span></p>
+                    <p><span class="font-medium text-gray-700">Authors:</span> <span id="paper-authors" class="text-gray-600"></span></p>
+                    <p><span class="font-medium text-gray-700">Abstract:</span> <span id="paper-abstract" class="text-gray-600"></span></p>
+                </div>
+            </div>
+
+            <div id="summary-card" class="p-6 card">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4">LLM-Generated Summary</h2>
+                <p id="paper-summary" class="text-gray-600 leading-relaxed"></p>
+            </div>
+
+            <div id="gaps-card" class="p-6 card">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4">Research Gaps & Future Work</h2>
+                <p id="paper-gaps" class="text-gray-600 leading-relaxed"></p>
+            </div>
+        </div>
+    </div>
+    
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, addDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        // User-provided API Key
+        const apiKey = "AIzaSyCwd9upea15o-Wz7VVn89ruvlOMYLgI9C0";
+        const llmEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+        // Firebase Initialization
+        let app, db, auth, userId;
+        let authReady = false;
+
+        setLogLevel('debug');
+
+        try {
+            if (Object.keys(firebaseConfig).length > 0) {
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                console.log("Firebase app and Firestore initialized.");
+
+                // Auth state listener
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        document.getElementById('user-id').textContent = userId;
+                        authReady = true;
+                        console.log("Authentication successful. User ID:", userId);
+                        // Start listening to the database after successful authentication
+                        setupFirestoreListener();
+                    } else {
+                        console.log("User is not authenticated.");
+                        // Sign in anonymously if no custom token is available
+                        if (!initialAuthToken) {
+                            try {
+                                const anonymousUserCredential = await signInAnonymously(auth);
+                                userId = anonymousUserCredential.user.uid;
+                                document.getElementById('user-id').textContent = userId;
+                                authReady = true;
+                                console.log("Signed in anonymously. User ID:", userId);
+                                setupFirestoreListener();
+                            } catch (error) {
+                                console.error("Anonymous sign-in failed:", error);
+                                document.getElementById('user-id').textContent = 'Error';
+                            }
+                        }
+                    }
+                });
+
+                // Sign in with the custom token if available
+                if (initialAuthToken) {
+                    signInWithCustomToken(auth, initialAuthToken)
+                        .then(() => console.log("Signed in with custom token."))
+                        .catch(error => {
+                            console.error("Custom token sign-in failed:", error);
+                            signInAnonymously(auth);
+                        });
+                }
+            } else {
+                console.error("Firebase config is empty. Cannot initialize Firebase.");
+            }
+        } catch (error) {
+            console.error("Firebase initialization failed:", error);
+        }
+
+        document.getElementById('app-id').textContent = appId;
+        
+        // UI Elements
+        const fileInput = document.getElementById('pdf-file');
+        const analyzeButton = document.getElementById('analyze-button');
+        const statusMessage = document.getElementById('status-message');
+        const messageText = document.getElementById('message-text');
+        const progressBar = document.getElementById('progress-bar');
+        const resultsContainer = document.getElementById('results-container');
+        const paperList = document.getElementById('paper-list');
+        const searchInput = document.getElementById('search-input');
+        const searchButton = document.getElementById('search-button');
+        const noPapersFound = document.getElementById('no-papers-found');
+
+        let allPapers = [];
+
+        // Firestore Listener
+        function setupFirestoreListener() {
+            if (!authReady || !userId) {
+                console.error("Firestore listener setup aborted: Auth not ready or userId is missing.");
+                return;
+            }
+            const papersCollectionRef = collection(db, `artifacts/${appId}/users/${userId}/papers`);
+            onSnapshot(papersCollectionRef, (snapshot) => {
+                allPapers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                renderPaperList(allPapers);
+            }, (error) => {
+                console.error("Error listening to papers collection:", error);
+            });
+        }
+
+        // Render papers from Firestore
+        function renderPaperList(papers) {
+            paperList.innerHTML = '';
+            if (papers.length === 0) {
+                noPapersFound.classList.remove('hidden');
+                return;
+            }
+            noPapersFound.classList.add('hidden');
+            papers.forEach(paper => {
+                const paperCard = document.createElement('div');
+                paperCard.className = 'p-4 card cursor-pointer hover:shadow-lg transition-shadow';
+                paperCard.innerHTML = `
+                    <h3 class="text-lg font-semibold text-blue-800">${paper.metadata.title}</h3>
+                    <p class="text-sm text-gray-500 mt-1">by ${paper.metadata.authors}</p>
+                `;
+                paperCard.addEventListener('click', () => displayPaper(paper));
+                paperList.appendChild(paperCard);
+            });
+        }
+        
+        // Display a single paper's details
+        function displayPaper(paper) {
+            document.getElementById('paper-title').textContent = paper.metadata.title;
+            document.getElementById('paper-authors').textContent = paper.metadata.authors;
+            document.getElementById('paper-abstract').textContent = paper.metadata.abstract;
+            document.getElementById('paper-summary').textContent = paper.summary;
+            document.getElementById('paper-gaps').textContent = paper.gaps;
+            resultsContainer.classList.remove('hidden');
+            window.scrollTo({ top: resultsContainer.offsetTop, behavior: 'smooth' });
+        }
+
+        // Search functionality
+        searchButton.addEventListener('click', () => {
+            const query = searchInput.value.toLowerCase();
+            const filteredPapers = allPapers.filter(paper =>
+                (paper.metadata.title && paper.metadata.title.toLowerCase().includes(query)) ||
+                (paper.metadata.abstract && paper.metadata.abstract.toLowerCase().includes(query)) ||
+                (paper.metadata.authors && paper.metadata.authors.toLowerCase().includes(query))
+            );
+            renderPaperList(filteredPapers);
+        });
+
+        // PDF Processing and Analysis Workflow
+        analyzeButton.addEventListener('click', async () => {
+            if (fileInput.files.length === 0) {
+                alert("Please select a PDF file to analyze.");
+                return;
+            }
+
+            // Reset UI and show loading state
+            resultsContainer.classList.add('hidden');
+            statusMessage.classList.remove('hidden');
+            analyzeButton.disabled = true;
+
+            try {
+                // Step 1: Extract text from PDF
+                updateStatus('Extracting text from PDF...', 10);
+                const file = fileInput.files[0];
+                const pdfText = await extractTextFromPDF(file);
+                
+                // Step 2: Extract metadata from the text
+                updateStatus('Parsing paper metadata...', 30);
+                const metadata = extractMetadata(pdfText);
+
+                // Step 3: Call LLM for summary and gaps in parallel
+                updateStatus('Analyzing with LLM for summary and gaps...', 50);
+                const [summary, gaps] = await Promise.all([
+                    generateLLMResponse('summary', pdfText, metadata.title),
+                    generateLLMResponse('gaps', pdfText, metadata.title)
+                ]);
+
+                // Step 4: Save to Firestore
+                updateStatus('Saving results...', 90);
+                console.log("Attempting to save data to Firestore...");
+                const newPaper = { metadata, summary, gaps, full_text: pdfText };
+                const papersCollectionRef = collection(db, `artifacts/${appId}/users/${userId}/papers`);
+                await addDoc(papersCollectionRef, newPaper);
+
+                updateStatus('Analysis complete!', 100);
+                displayPaper(newPaper);
+
+            } catch (error) {
+                console.error("Analysis failed:", error);
+                updateStatus('Analysis failed. Please check the console for details.', 0);
+            } finally {
+                analyzeButton.disabled = false;
+            }
+        });
+
+        // Helper function to update status
+        function updateStatus(text, progress) {
+            messageText.textContent = text;
+            progressBar.style.width = `${progress}%`;
+        }
+
+        // PDF Text Extraction with pdf.js
+        async function extractTextFromPDF(file) {
+            const fileReader = new FileReader();
+            return new Promise((resolve, reject) => {
+                fileReader.onload = async () => {
+                    const typedarray = new Uint8Array(fileReader.result);
+                    const pdf = await pdfjsLib.getDocument({ data: typedarray }).promise;
+                    let text = '';
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const content = await page.getTextContent();
+                        text += content.items.map(item => item.str).join(' ');
+                    }
+                    resolve(text);
+                };
+                fileReader.onerror = reject;
+                fileReader.readAsArrayBuffer(file);
+            });
+        }
+
+        // Metadata extraction using regex
+        function extractMetadata(text) {
+            const titleMatch = text.match(/(?:Title:\s*)([^\n]+)/i);
+            const authorsMatch = text.match(/(?:Authors:\s*)([^\n]+)/i);
+            const abstractMatch = text.match(/(?:Abstract\s*)([\s\S]*?)(?:(?:\n\n)|(?:Keywords:)|(?:\n[1-9]\.))/i);
+            return {
+                title: titleMatch ? titleMatch[1].trim() : 'Title Not Found',
+                authors: authorsMatch ? authorsMatch[1].trim() : 'Authors Not Found',
+                abstract: abstractMatch ? abstractMatch[1].trim() : 'Abstract Not Found'
+            };
+        }
+
+        // LLM Interaction
+        async function generateLLMResponse(type, paperText, paperTitle) {
+            const prompt = type === 'summary' ?
+                `You are a world-class research assistant. Please provide a detailed summary of the key findings, main contributions, and methodology of the following research paper titled "${paperTitle}".
+                
+                Paper Content:
+                ${paperText.slice(0, 8000)}...` : // Truncate to save tokens
+                `You are an expert academic researcher. Based on the following paper, identify and detail the major research gaps, limitations, and potential future work opportunities mentioned by the authors.
+                
+                Paper Content:
+                ${paperText.slice(0, 8000)}...`; // Truncate to save tokens
+            
+            const systemInstruction = type === 'summary' ?
+                "You are an AI trained to summarize academic papers. Your summary should be professional, concise, and highlight the most important aspects for a researcher." :
+                "You are an AI trained to identify research gaps and future work from academic papers. Your response should be structured, detailed, and directly address the paper's limitations and proposed extensions.";
+
+            const payload = {
+                contents: [{
+                    parts: [{ text: prompt }]
+                }],
+                tools: [{ google_search: {} }],
+                systemInstruction: {
+                    parts: [{ text: systemInstruction }]
+                }
+            };
+            
+            let response;
+            for (let i = 0; i < 3; i++) { // Exponential backoff retry loop
+                try {
+                    response = await fetch(llmEndpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) break;
+                    if (response.status === 429) {
+                        await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                        continue;
+                    }
+                    throw new Error(`API error: ${response.statusText}`);
+                } catch (error) {
+                    if (i === 2) throw error;
+                    await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                }
+            }
+            const data = await response.json();
+            const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+            if (!text) throw new Error("LLM response did not contain text.");
+            return text;
+        }
+
+        // Make pdf.js a global variable for the script to access
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+    </script>
+</body>
+</html>
